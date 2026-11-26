@@ -1,114 +1,134 @@
-# User Guide - OZE_c_solver
+# User Guide — OZE_c_solver
 
-Welcome to the **OZE_c_solver** user guide. This document explains how to build, configure, and execute the solver for both isotropic colloidal models and anisotropic dipolar fluids.
+Welcome to the **OZE_c_solver** user guide. This document explains how to build, run, and validate the Ornstein-Zernike solver for isotropic colloidal fluids, dipolar hard-sphere fluids, and hard ellipsoids of revolution.
 
 ---
 
-## 1. Prerequisites and Installation
+## 1. Prerequisites and Compilation
 
-### Dependencies
-Make sure you have `gcc` and the `GSL` (GNU Scientific Library) development packages installed.
+Install GCC (or Clang) and the GNU Scientific Library (`libgsl-dev` / `gsl-devel` / `gsl`), then compile from the repository root:
 
-```bash
-# Ubuntu / Debian
-sudo apt-get install -y gcc libgsl-dev build-essential
-
-# Fedora / RHEL
-sudo dnf install -y gcc gsl-devel
-
-# macOS
-brew install gcc gsl
-```
-
-### Compilation
-Build the executable by running `make` in the root repository directory:
 ```bash
 make clean && make
 ```
-This produces the executable `build/facdes_solver`.
+
+Optional build targets:
+- `make OPENMP=1` — enables OpenMP multi-threaded Hankel kernel initialization.
+- `make debug` — unoptimized build with debug symbols (`-g -O0`).
+- `make asan` — AddressSanitizer + UndefinedBehaviorSanitizer build for memory checking.
 
 ---
 
 ## 2. Basic Execution Syntax
 
-The general CLI syntax is:
 ```bash
-./build/facdes_solver --closure [CLOSURE] --potential [ID] --volfactor [ETA] --temp [T] --nodes [N] [OPTIONS]
+./build/facdes_solver --closure <CLOSURE> --potential <ID> \
+                      --volfactor <ETA> --temp <T*> --nodes <N> [OPTIONS]
 ```
 
-### Mandatory Arguments
-
-| Argument | Description | Example |
-| :--- | :--- | :--- |
-| `--closure` | Closure relation: `HNC`, `RY`, `PY`, `MSA`, `LHNC`, `QHNC`, `RHNC` | `RHNC` |
-| `--potential` | Numeric potential ID (1 to 16) | `14` |
-| `--volfactor` | Packing fraction $\eta = \frac{\pi}{6}\rho\sigma^3$ | `0.418879` |
-| `--temp` | Reduced temperature $T^*$ | `1.0` |
-| `--nodes` | Number of radial discretization points $N$ (powers of 2 recommended) | `4096` |
-| `--knodes` | Number of Fourier space nodes (for spherical outputs) | `1024` |
-
-### Key Optional Flags
-
-| Flag | Description | Default |
-| :--- | :--- | :--- |
-| `--dipole` | Reduced dipole moment $\mu^*$ ($\sqrt{\beta\mu^2/\sigma^3}$, required for potential 14 & 15) | `0.0` |
-| `--rmax` | Spatial domain boundary $r_{\max}/\sigma$ | `15.0` (dipolar) / `10.0` (spherical) |
-| `--ramp` | Enables automatic temperature continuation annealing ramp | Disabled |
-| `--temp-start` | Initial high temperature for annealing continuation | $2 T^*$ |
-| `--temp-steps` | Number of intermediate continuation steps | `10` |
-| `--init-sk` | Analytical or prior structure factor `.dat` file for warm-start | None |
+Use `./build/facdes_solver --help` for the full flag list or `./build/facdes_solver --help-potential <ID>` (equivalently `./build/facdes_solver --potential <ID>`) for potential-specific instructions.
 
 ---
 
 ## 3. Practical Usage Examples
 
-### Example 1: Dipolar Hard Spheres with RHNC Closure
-Solve the Reference Hypernetted-Chain equation for dipolar hard spheres at $\rho^* = 0.80$ ($\eta \approx 0.418879$), $\mu^{*2} = 2.0$:
+### Example 1: Isotropic Percus-Yevick Hard Spheres with Gamma Warm-Start
 ```bash
-./build/facdes_solver --closure RHNC --potential 14 \
-                      --volfactor 0.418879 --temp 1.0 \
-                      --dipole 1.41421356 --nodes 4096 --rmax 30.0
+# Cold start + save gamma(r) seed
+./build/facdes_solver --closure PY --potential 7 \
+                      --volfactor 0.40 --temp 1.0 --nodes 4096 --knodes 1024 \
+                      --save-gamma --output-dir output
+
+# Instant warm-start at higher packing fraction
+./build/facdes_solver --closure PY --potential 7 \
+                      --volfactor 0.50 --temp 1.0 --nodes 4096 --knodes 1024 \
+                      --init-gamma output/PY_GammaDeR.dat --save-gamma --output-dir output
 ```
 
-### Example 2: High Dipole State via Continuation Ramping
-At strong dipole moments ($\mu^{*2} = 2.75$), direct Picard iteration may fail from cold start. Use the continuation ramp:
+### Example 2: Isotropic Hertzian Fluid with Rogers-Young Closure
 ```bash
-./build/facdes_solver --closure RHNC --potential 14 \
-                      --volfactor 0.418879 --temp 1.0 \
-                      --dipole 1.6583124 --nodes 4096 --rmax 30.0 \
-                      --ramp --temp-start 5.0 --temp-steps 15
+./build/facdes_solver --closure RY --potential 13 \
+                      --volfactor 0.30 --temp 0.5 --nodes 2048 --knodes 512 \
+                      --output-dir output
 ```
 
-### Example 3: Spherical Hertzian Soft Spheres
+### Example 3: Dipolar Hard Spheres (Mode 1, RHNC with Verlet-Weis Reference)
 ```bash
-./build/facdes_solver --closure HNC --potential 13 \
-                      --volfactor 0.3 --temp 1.0 \
-                      --nodes 4096 --knodes 1024
+./build/facdes_solver --closure RHNC --potential 14 \
+                      --volfactor 0.418879 --temp 1.0 --dipole 1.41421356 \
+                      --nodes 2048 --rmax 20.0 --hs-ref vw --save-gamma \
+                      --output-dir output/dhs_mode1
+```
+
+### Example 4: Dipolar Hard Spheres (Mode 2, QHNC with Continuation Ramp & Fast Hankel)
+```bash
+./build/facdes_solver --closure QHNC --potential 15 \
+                      --volfactor 0.418879 --temp 1.0 --dipole 1.41421356 \
+                      --nodes 2048 --rmax 15.0 --ramp --temp-start 4.5 --temp-steps 6 \
+                      --save-gamma --output-dir output/dhs_mode2
+
+# Ultra-fast O(N log N) low-memory run (MSA, < 10 MB RAM at N=2048)
+./build/facdes_solver --closure MSA --potential 15 \
+                      --volfactor 0.418879 --temp 1.0 --dipole 1.0 \
+                      --nodes 2048 --rmax 15.0 --fast-hankel --output-dir output/dhs_fast
+```
+
+### Example 5: Hard Ellipsoids of Revolution (Potential 17, Talbot, Perera & Patey 1990)
+```bash
+# Prolate hard ellipsoids (a/b = 3, rho/rho_cp = 0.5, HNC, m,n <= 6, l <= 10)
+./build/facdes_solver --closure HNC --potential 17 \
+                      --aspect-ratio 3.0 --rho-cp 0.5 --nodes 1024 --rmax 10.24 \
+                      --mmax 6 --lmax 10 --quad-theta 32 --quad-phi 48 \
+                      --thermo --save-gamma --output-dir output/ellipsoid_p3_05
+
+# Oblate hard ellipsoids (a/b = 1/3, rho/rho_cp = 0.5, HNC)
+./build/facdes_solver --closure HNC --potential 17 \
+                      --aspect-ratio 0.3333333333 --rho-cp 0.5 --nodes 1024 --rmax 20.48 \
+                      --mmax 6 --lmax 10 --quad-theta 32 --quad-phi 48 \
+                      --thermo --output-dir output/ellipsoid_ob13_05
+
+# Warm-start continuation to a higher density along an isotherm
+./build/facdes_solver --closure HNC --potential 17 \
+                      --aspect-ratio 3.0 --rho-cp 0.55 --nodes 1024 --rmax 10.24 \
+                      --init-gamma output/ellipsoid_p3_05/ellipsoid_eta_mnl.dat \
+                      --thermo --save-gamma --output-dir output/ellipsoid_p3_055
 ```
 
 ---
 
 ## 4. Output Files
 
-All calculation results are written to the `output/` directory:
+All results are written into the directory specified by `--output-dir` (default: `output/`):
 
-- **Dipolar Systems (Potential 14)**:
-  - `output/sk_dipolar_000.dat`, `sk_dipolar_110.dat`, `sk_dipolar_112.dat`: Structure factors $S^{000}(k), S^{110}(k), S^{112}(k)$.
-  - `output/gr_dipolar_000.dat`, `gr_dipolar_110.dat`, `gr_dipolar_112.dat`: Pair distributions $g^{000}(r), h^{110}(r), h^{112}(r)$.
-  - `output/cr_dipolar_000.dat`, `cr_dipolar_110.dat`, `cr_dipolar_112.dat`: Direct correlation functions $c^{000}(r), c^{110}(r), c^{112}(r)$.
-
-- **Isotropic Systems**:
-  - `output/HNC_SdeK.dat` / `output/RY_SdeK.dat`: Static structure factor $S(k)$.
-  - `output/HNC_GdeR.dat` / `output/RY_GdeR.dat`: Radial distribution function $g(r)$.
+- **Isotropic Systems (Potentials 1–13, 16)**:
+  - `<out>/<CLOSURE>_SdeK.dat`: Static structure factor $S(k)$.
+  - `<out>/<CLOSURE>_GdeR.dat`: Radial distribution function $g(r)$.
+  - `<out>/<CLOSURE>_GammaDeR.dat`: Indirect correlation function $\gamma(r)$ (requires `--save-gamma`).
+- **Dipolar Mode 1 (Potential 14)**:
+  - `<out>/output_dipolar.dat`: Real-space projections `r h000 h110 h112 c000 c110 c112`.
+  - `<out>/output_dipolar_k.dat`: Fourier-space correlations `k H000 H110 H112 C000 C110 C112`.
+  - `<out>/output_dipolar_sk.dat`: Structure factors `k S000 S110 S112 S10 S11`.
+  - `<out>/output_dipolar_gamma.dat`: Indirect correlations `r gamma000 gamma110 gamma112` (requires `--save-gamma`).
+- **Dipolar Mode 2 (Potential 15)**:
+  - `<out>/mode2_r_profiles.dat`: `r g000 h110 h112 h022 h202 h220 h222 h224`.
+  - `<out>/mode2_c_profiles.dat`: `r c000 c110 c112 c022 c202 c220 c222 c224`.
+  - `<out>/mode2_k_profiles.dat`: `k S000(1+rho*H000) rho*H110 ... rho*H224`.
+  - `<out>/mode2_gamma_profiles.dat`: Indirect correlations (requires `--save-gamma`).
+- **Hard Ellipsoids of Revolution (Potential 17)**:
+  - `<out>/ellipsoid_g_mnx.dat`: Eight intermolecular spherical-harmonic projections `r/z g000 g200 g220 g221 g222 g400 g420 g440`.
+  - `<out>/ellipsoid_g_mnl.dat`: All symmetry-unique rotational invariants $g^{mnl}(r)$.
+  - `<out>/ellipsoid_sk.dat`: Reciprocal-space structure factors (`k S000 rho*H220 ...`).
+  - `<out>/ellipsoid_thermo.dat`: Compressibility $1/S^{000}(0)$, contact-virial $Z_v$, $B_2/V_e$, nematic stability $D_2, g_2$, and $\tilde{C}^{mm0}(0)$ (requires `--thermo`).
+  - `<out>/ellipsoid_eta_mnl.dat` & `<out>/ellipsoid_c_mnl.dat`: Indirect and direct correlations for warm-start continuation (requires `--save-gamma`).
 
 ---
 
-## 5. Automated Verification & Reports
-
-You can run automated test targets via `make`:
+## 5. Automated Verification & Benchmark Reports
 
 ```bash
-make test-all       # Run spherical and non-spherical test suites
-make mc-all         # Run full Monte Carlo benchmark pipeline and compile report
-make benchmark-all  # Run Wertheim analytical MSA benchmark pipeline
+make test-all       # Full C unit, spherical, Mode 1, Mode 2, hard ellipsoids & physics test suite
+make py-all         # Percus-Yevick analytical benchmark & PDF report
+make mc-all         # Monte Carlo comparison benchmark & PDF report
+make benchmark-all  # Wertheim analytical MSA benchmark pipeline
+make ellipsoid-all  # Hard ellipsoids (Talbot et al. 1990) benchmark, EOS & phase diagram report
 ```

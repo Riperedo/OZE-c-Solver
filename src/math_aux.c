@@ -1,621 +1,330 @@
+/**
+ * @file math_aux.c
+ * @brief Double-precision FFT/DST routines, trapezoidal quadrature, and filesystem helpers.
+ */
+
 #include "math_aux.h"
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
 
-void pp(double dr, double *matrix1, double *matrix2, double *prod) {
-
-    int k, i;
-    double average;
-
-    for (k = 0; k < ncols; k++) {
-
-        prod[k] = 0.0;
-        
-        for (i = 1; i < (nrows-1); i++) {
-        
-            prod[k] += matrix1[i*ncols + k] * matrix2[i*ncols + k];
-        
-        }
-        
-        average = (matrix1[0*ncols + k] * matrix2[0*ncols + k]);
-        average += (matrix1[(nrows-1)*ncols + k] * matrix2[(nrows-1)*ncols + k]);
-        average *= 0.5;
-
-        prod[k] = (prod[k] + average) * dr;
-    }
+bool is_power_of_two(int n) {
+    return (n >= 2) && ((n & (n - 1)) == 0);
 }
 
-void ONg(double *gammaInput, double *gammaOutput, int potentialID, int closureID, double *cFuncMatrix, \
-         double T, double Tfin, double alpha, double rmax) {
-    
-    int i, k;
-    double sqmax, delta;
-    double *S, *Ck;
-
-    Ck = malloc(nrows*ncols * sizeof(double));
-    S  = malloc(nrows*ncols * sizeof(double));
-
-    if (S == NULL || Ck == NULL) {
-        printf("Memory allocation failed 6.\n");
-        return; // Exit with an error code
+int ensure_directory_recursive(const char *path) {
+    if (!path || path[0] == '\0') {
+        return -1;
     }
 
-    // closrel modifica la matriz cFuncMatrix que se declara en OZ2
-    closrel(gammaInput, potentialID, closureID, cFuncMatrix, T, alpha);
-    //printf("%1.9e\n", cFuncMatrix[0]);
-    // Se calcula la transformada seno de cada columna de cFuncMatrix
-    // El 1 como último argumento en FFTM indica que es la transformada normal (no inversa)
-    // NOTA: se sobreescriben los datos de la matriz cFuncMatrix
-    FFTM(cFuncMatrix, rmax, 1);
-
-    // Almacenamos los resultados de cFuncMatrix en Ck, ya que volveremos a sobreescribir las
-    // entradas de cFuncMatrix más adelante.
-    for (i = 0; i < nrows; i++) {
-        for (k = 0; k < ncols; k++) {
-            Ck[i*ncols + k] = cFuncMatrix[i*ncols + k];
-        }
+    size_t len = strlen(path);
+    char *tmp = malloc(len + 1);
+    if (!tmp) {
+        return -1;
     }
-/*
-    for (i=0; i<nrows; i++){
-        printf("%d\t%.15e\t%.15e\t%.15e\n", i, Ck[i*ncols + 0], Ck[i*ncols + 1], Ck[i*ncols + 2]);
-    }
-*/
-    // NOTA: Aunque hallamos puesto la variable ncols como global
-    // la siguiente estructura sólo contempla el valor de ncols = 3
-    for (i = 0; i < nrows; i++) {
-        delta = (1.0 - rho*x[0]*Ck[i*ncols + 0]) * \
-                (1.0 - rho*x[1]*Ck[i*ncols + 2]);
-        delta -= pow(rho, 2.0)*x[0]*x[1] * \
-                 pow(Ck[i*ncols + 1], 2.0);
+    memcpy(tmp, path, len + 1);
 
-        gammaOutput[i*ncols + 0] = (1.0 - rho*x[1] * Ck[i*ncols + 2]) * Ck[i*ncols + 0];
-        gammaOutput[i*ncols + 0] = (gammaOutput[i*ncols + 0] + \
-                                    rho*x[1] * pow(Ck[i*ncols + 1], 2.0)) / \
-                                    delta;
-        gammaOutput[i*ncols + 0] = gammaOutput[i*ncols + 0] - Ck[i*ncols + 0];
-        gammaOutput[i*ncols + 1] = Ck[i*ncols + 1] / delta - Ck[i*ncols + 1];
-        gammaOutput[i*ncols + 2] = (1.0 - rho*x[0] * Ck[i*ncols + 0]) * Ck[i*ncols + 2];
-        gammaOutput[i*ncols + 2] = (gammaOutput[i*ncols + 2] + rho*x[0] * pow(Ck[i*ncols + 1], 2.0)) / delta;
-        gammaOutput[i*ncols + 2] = gammaOutput[i*ncols + 2] - Ck[i*ncols + 2];
+    // Strip trailing slashes (except root "/")
+    while (len > 1 && tmp[len - 1] == '/') {
+        tmp[--len] = '\0';
     }
 
-    // Se calcula la transformada seno INVERSA de cada columna de gammaOutput
-    // El -1 como último argumento en FFTM indica que es la transformada inversa
-    // NOTA: se sobreescriben los datos de la matriz cFuncMatrix
-
-    FFTM(gammaOutput, rmax, -1);
-/*
-    for (i=0; i<nrows; i++){
-        printf("%d\t%.15e\n", i, gammaOutput[i*ncols + 0]);
-    }
-*/
-    closrel(gammaOutput, potentialID, closureID, cFuncMatrix, T, alpha);
-/*
-    for (i=0; i<nrows; i++){
-        printf("%d\t%.15e\t%.15e\t%.15e\n", i, cFuncMatrix[i*ncols + 0], cFuncMatrix[i*ncols + 1], cFuncMatrix[i*ncols + 2]);
-    }
-*/
-/*
-    for (i=0; i<nrows; i++){
-        printf("%d\t%.15e\t%.15e\t%.15e\n", i, gammaOutput[i*ncols + 0], gammaOutput[i*ncols + 1], gammaOutput[i*ncols + 2]);
-    }
-*/
-
-    if (Tfin < 1.0) {
-        free(Ck);
-        free(S);
-
-        return;
-    }
-
-    for (i = 0; i < nrows; i++) {
-        delta = (1.0 - rho*x[0] * Ck[i*ncols + 0]) * (1.0 - rho*x[1] * Ck[i*ncols + 2]);
-        delta -= pow(rho, 2.0) * x[0]*x[1] * pow(Ck[i*ncols + 1], 2.0);
-
-        S[i*ncols + 0] = (1.0 - rho*x[1] * Ck[i*ncols + 2]) * Ck[i*ncols + 0];
-        S[i*ncols + 0] = (S[i*ncols + 0] + rho*x[1] * pow(Ck[i*ncols + 1], 2.0)) / delta;
-        S[i*ncols + 1] = Ck[i*ncols + 1] / delta;
-        S[i*ncols + 2] = (1.0 - rho*x[0] * Ck[i*ncols + 0]) * Ck[i*ncols + 2];
-        S[i*ncols + 2] = (S[i*ncols + 2] + rho*x[0] * pow(Ck[i*ncols + 1], 2.0)) / delta;
-        S[i*ncols + 0] = x[0] + rho*pow(x[0], 2.0) * S[i*ncols + 0];
-        S[i*ncols + 1] = rho * x[0]*x[1] * S[i*ncols + 1];
-        S[i*ncols + 2] = x[1] + rho*pow(x[1], 2.0) * S[i*ncols + 2];
-    }
-
-    sqmax = 0.0;
-
-//    FILE *outFile = fopen("Sq2.out", "w");
-    for (i = 0; i < nrows; i++) {
-
-//        fprintf(outFile, "%.17e \t %.17e \t %.17e \t %.17e \n", q[i], S[i*ncols + 0], S[i*ncols + 1], S[i*ncols + 2]);
-        
-        if (S[i*ncols + 0] > sqmax) {
-            sqmax = S[i*ncols + 0];
-        }
-    }
-//    fclose(outFile);
-
-    printf(" sqmax = %.17lf \r", sqmax);
-    fflush(stdout);
-
-    free(Ck);
-    free(S);
-}
-
-// ##############################################################################################################
-
-void Extrap(double *gammaOut, double *gammaIn, double rho, double drho) {
-
-    int i, k;
-    double a, b;
-
-    for (k = 0; k < ncols; k++) {
-        for (i = 0; i < nrows; i++) {
-            a = (gammaIn[i*ncols + k] - gammaOut[i*ncols + k]) / drho;
-            b = gammaIn[i*ncols + k] - a*rho;
-            gammaOut[i*ncols + k] = a*(rho + drho) + b;
-        }
-    }
-}
-
-void interp(int m, int n, double *r1, double *gammaInput, double *gammaOutput) {
-    
-    int i, j, k;
-    double a[nrows], b[nrows];
-
-    for (k = 0; k < ncols; k++) {
-        for (i = 0; i < (m-1); i++) {
-            a[i] = (gammaInput[(i+1)*ncols + k] - gammaInput[i*ncols + k]) / (r1[i+1] - r1[i]);
-            b[i] = gammaInput[(i+1)*ncols + k] - a[i] * r1[i+1];
-        }
-        for (j = 0; j < (m-1); j++) {
-            for (i = ((j*n)/m); i < (((j+1)*n) / m); i++) {
-                gammaOutput[i*ncols + k] = a[j] * r[i] + b[j];
+    for (char *p = tmp + 1; *p != '\0'; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(tmp, 0755) != 0 && errno != EEXIST) {
+                free(tmp);
+                return -1;
             }
-        }
-        for (i = n-(n/m); i < n; i++) {
-            gammaOutput[i*ncols + k] = gammaOutput[(n-(n/m))*ncols + k];
+            *p = '/';
         }
     }
+
+    if (mkdir(tmp, 0755) != 0 && errno != EEXIST) {
+        free(tmp);
+        return -1;
+    }
+
+    struct stat st;
+    if (stat(tmp, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        free(tmp);
+        return -1;
+    }
+
+    free(tmp);
+    return 0;
 }
 
-
-void Pres(double *f, double dr, double *eta) {
-
-    int i, k;
-    double sum, average;
-
-    *eta = 0.0;
-
-    for (k = 0; k < ncols; k++) {
-        
-        sum = 0.0;
-        
-        for (i = 1; i < (nrows-1); i++) {
-
-            sum += pow(f[i*ncols + k], 2.0);
-
-        }
-        average = pow(f[0*ncols + k], 2.0) + \
-                  pow(f[(nrows-1)*ncols + k], 2.0);
-        average *= 0.5;
-
-        sum += average;
-        
-        *eta += sum * dr;
-    }
-
-    *eta = sqrt(*eta);
-}
-
-
-void FFTM(double *inputDataMatrix, double rmax, int isDirect) {
-
-    /* Este función se llama FFTM por Fast Fourier Transfor Matrix
-       y calcula la transformada de fourier de una matriz, pero lo hace
-       columna por columna.
-
-       inputDataMatrix :> La matriz a la que se le calcula la FFT
-       n  :> El número de filas de la matriz fa
-       isDirect :> Parámetro que indica si se calcula la transformada directa o la inversa
-         Si isDirect  = 1 se realiza la transformada seno de inputData
-         Si isDirect != 1 se realiza la transformada inversa seno de inputData
-
-       OJO: Esta función YA es aplicable a cualquier matriz aunque
-            manualmente se introduce el número de columnas, que es ncols.
-    */
-
-    int i, k;
-    double *tempVector;  //JJ:Este es un vector temporal para realizar la FFT
-
-    // Allocate memory for an array of nrows doubles
-    tempVector = malloc(nrows * sizeof(double));
-
-    // Check if memory allocation was successful
-    if (tempVector == NULL) {
-        printf("Memory allocation failed 8.\n");
-        return; // Exit with an error code
-    }
-
-    for (i = 0; i < ncols; i++) {
-        //JJ:Guarda cada columna de inputDataMatrix en tempVector
-        for (k = 0; k < nrows; k++) {
-            tempVector[k] = inputDataMatrix[k*ncols + i];
-        }
-
-        //JJ:Le calcula la transformada de FFT a tempVector
-        FFT(tempVector, rmax, isDirect);
-
-/*
-        for (k=0; k<nrows; k++){
-            printf("%d\t%.15e\n", k, tempVector[k]);
-        }
-*/
-
-        //JJ:El resultado lo guarda en inputDataMatrix de regreso
-        for (k = 0; k < nrows; k++) {
-            inputDataMatrix[k*ncols + i] = tempVector[k];
-        }
-    }
-
-    free(tempVector);
-}
-
-
-double calint(double *f, double dr) {
-    
-    double rint = 0.0;
-    
-    for (int i = 1; i < (nrows-1); i++) {
-        rint += f[i];
-    }
-
-    rint = dr * (rint + (f[0] + f[nrows-1]) / 2.0);
-    
-    return rint;
-}
-
-
-void intt(double *h, double dr, double *sft) {
-    
-    double *f;
-
-    // Allocate memory for an array of nrows doubles
-    f = malloc(nrows * sizeof(double));
-
-    // Check if memory allocation was successful
-    if (f == NULL) {
-        printf("Memory allocation failed 9.\n");
-        return; // Exit with an error code
-    }
-    
+void inner_product_trap(int nrows, int ncols, double dr,
+                        const double *matrix1, const double *matrix2, double *prod) {
     for (int k = 0; k < ncols; k++) {
-        for (int i = 0; i < nrows; i++) {
-
-            f[i] = h[i*ncols + k];
+        double sum = 0.0;
+        for (int i = 1; i < nrows - 1; i++) {
+            sum += matrix1[(size_t)i * ncols + k] * matrix2[(size_t)i * ncols + k];
         }
-
-        sft[k] = calint(f, dr);
-    }
-
-    free(f);
-}
-
-
-void FT(double *c, double *c1, double *rk, double dr) {
-
-    int i, j, k;
-    double *ca, *sft;
-
-    // Allocate memory for an array of nrows doubles
-    ca = malloc(nrows*ncols * sizeof(double));
-    sft = malloc(ncols * sizeof(double));
-
-    // Check if memory allocation was successful
-    if (ca == NULL || sft == NULL) {
-        printf("Memory allocation failed 10.\n");
-        return; // Exit with an error code
-    }
-    
-    for (i = 0; i < nrows; i++) {
-        
-        for (k = 0; k < ncols; k++) {
-            for (j = 0; j < nrows; j++) {
-
-                ca[j*ncols + k] = r[j] * c[j*ncols + k] * sin(rk[i] * r[j]);
-            
-            }
-        }
-
-        intt(ca, dr, sft);
-
-        for (int k = 0; k < ncols; k++) {
-            c1[i*ncols + k] = 4.0 * M_PI * sft[k] / rk[i];
-        }
-    }
-
-    free(ca);
-    free(sft);
-}
-
-
-void FFT(double *inputData, double rmax, int isDirect) {
-    
-    /*
-    Si isDirect =  1 se realiza la transformada seno de inputData
-    Si isDirect != 1 se realiza la transformada inversa seno de inputData
-    */
-
-    int i;
-    double a;
-
-    for (i = 0; i < nrows; i++) {
-        inputData[i] = (i * inputData[i]);
-    }
-
-    // Se ejecuta la transformada seno
-    // Note que aquí no es necesario usar isDirect
-    // porque la transformada seno es su propia inversa
-    sinft(inputData, nrows); 
-
-    if (isDirect == 1) {
-//        printf("Se calcula la transformada seno directa");
-        a = 4.0 * pow(rmax, 3.0) / (1.0 * nrows*nrows);
-        inputData[0] = 0.0;
-    }else{
-//        printf("Se calcula la transformada seno inversa");
-        a = nrows * (1.0 / (2.0 * pow(rmax, 3.0)));
-    }
-    
-    for (i = 1; i < nrows; i++) {
-        inputData[i] = a * inputData[i] / (1.0 * i);
-//        printf("%d\t%.15e\n", i, inputData[i]);
+        double endpoints = 0.5 * (matrix1[k] * matrix2[k] +
+                                  matrix1[(size_t)(nrows - 1) * ncols + k] *
+                                  matrix2[(size_t)(nrows - 1) * ncols + k]);
+        prod[k] = (sum + endpoints) * dr;
     }
 }
 
+double norm_l2_trap(int nrows, int ncols, double dr, const double *f) {
+    double total = 0.0;
+    for (int k = 0; k < ncols; k++) {
+        double sum = 0.0;
+        for (int i = 1; i < nrows - 1; i++) {
+            double v = f[(size_t)i * ncols + k];
+            sum += v * v;
+        }
+        double v0 = f[k];
+        double vn = f[(size_t)(nrows - 1) * ncols + k];
+        sum += 0.5 * (v0 * v0 + vn * vn);
+        total += sum * dr;
+    }
+    return sqrt(total);
+}
 
-void sinft(double *y, int nmax) {
-    
-    int m, j, i;
-    double wr, wi, wpr, wpi, wtemp, theta;
-    double y1, y2, sum;
+void extrapolate_gamma_linear(int nrows, int ncols,
+                              double *gamma_out, const double *gamma_in,
+                              double rho_curr, double drho) {
+    (void)rho_curr;
+    (void)drho;
+    // Algebraic simplification of a = (in - out)/drho, b = in - a*rho, next = a*(rho+drho) + b
+    // equals 2*gamma_in - gamma_out, avoiding division by small drho and floating-point drift.
+    size_t total = (size_t)nrows * (size_t)ncols;
+    for (size_t idx = 0; idx < total; idx++) {
+        gamma_out[idx] = 2.0 * gamma_in[idx] - gamma_out[idx];
+    }
+}
 
-    theta = M_PI / nrows;
-    wr = 1.0;
-    wi = 0.0;
-    wpr = -2.0 * pow(sin(theta/2.0), 2.0);
-    wpi = sin(theta);
+double integrate_trap_1d(int n, const double *f, double dr) {
+    if (n <= 1) {
+        return 0.0;
+    }
+    double sum = 0.0;
+    for (int i = 1; i < n - 1; i++) {
+        sum += f[i];
+    }
+    return dr * (sum + 0.5 * (f[0] + f[n - 1]));
+}
+
+int fftm_radial_3d(double *data_matrix, int nrows, int ncols,
+                   double rmax, int is_direct, double *scratch) {
+    if (!data_matrix || !is_power_of_two(nrows) || ncols <= 0 || rmax <= 0.0) {
+        return -1;
+    }
+
+    int own_scratch = 0;
+    double *temp = scratch;
+    if (!temp) {
+        temp = malloc((size_t)nrows * sizeof(double));
+        if (!temp) {
+            return -1;
+        }
+        own_scratch = 1;
+    }
+
+    int rc = 0;
+    for (int col = 0; col < ncols; col++) {
+        for (int row = 0; row < nrows; row++) {
+            temp[row] = data_matrix[(size_t)row * ncols + col];
+        }
+
+        if (fft_radial_3d(temp, nrows, rmax, is_direct) != 0) {
+            rc = -1;
+            break;
+        }
+
+        for (int row = 0; row < nrows; row++) {
+            data_matrix[(size_t)row * ncols + col] = temp[row];
+        }
+    }
+
+    if (own_scratch) {
+        free(temp);
+    }
+    return rc;
+}
+
+int fft_radial_3d(double *data, int n, double rmax, int is_direct) {
+    if (!data || !is_power_of_two(n) || rmax <= 0.0) {
+        return -1;
+    }
+
+    double sum_i2 = 0.0;
+    for (int i = 0; i < n; i++) {
+        double di = (double)i;
+        sum_i2 += di * di * data[i];
+        data[i] = di * data[i];
+    }
+
+    if (sinft_dp(data, n) != 0) {
+        return -1;
+    }
+
+    double rmax3 = rmax * rmax * rmax;
+    double scale;
+    if (is_direct == 1) {
+        scale = 4.0 * rmax3 / ((double)n * (double)n);
+        /* Exact k -> 0 limit: F(0) = 4*pi * int_0^{rmax} r^2 f(r) dr */
+        data[0] = (4.0 * M_PI * rmax3 / ((double)n * (double)n * (double)n)) * sum_i2;
+    } else {
+        scale = (double)n / (2.0 * rmax3);
+        /* Exact r -> 0 limit: f(0) = (1 / (2*pi^2)) * int_0^{kmax} k^2 F(k) dk */
+        data[0] = (M_PI / (2.0 * rmax3)) * sum_i2;
+    }
+
+    for (int i = 1; i < n; i++) {
+        data[i] = scale * data[i] / (double)i;
+    }
+
+    return 0;
+}
+
+int sinft_dp(double *y, int n) {
+    if (!y || !is_power_of_two(n)) {
+        return -1;
+    }
+
+    double theta = M_PI / (double)n;
+    double wr = 1.0;
+    double wi = 0.0;
+    double s = sin(0.5 * theta);
+    double wpr = -2.0 * s * s;
+    double wpi = sin(theta);
+
     y[0] = 0.0;
-    m = nrows / 2;
+    int m = n / 2;
 
-    for (j = 1; j <= m; j++) {
-        wtemp = wr;
-        wr = wr*wpr - wi*wpi + wr;
+    for (int j = 1; j <= m; j++) {
+        double wtemp = wr;
+        wr = wr * wpr - wi * wpi + wr;
         wi = wi * wpr + wtemp * wpi + wi;
-        y1 = wi * (y[j] + y[nrows-j]);
-        y2 = (y[j] - y[nrows-j]) / 2.0;
-//        printf("%d\t%.15E\t%.15E\t%.15E\t%.15E\n", j, wi, (y[j] + y[nrows-j]), wi * (y[j] + y[nrows-j]), y1);
+        double y1 = wi * (y[j] + y[n - j]);
+        double y2 = 0.5 * (y[j] - y[n - j]);
         y[j] = y1 + y2;
-        y[nrows-j] = y1 - y2;
+        y[n - j] = y1 - y2;
     }
 
-    realft(y, m, 1, nmax);
-/*
-    for (i=0; i<nrows; i++){
-        printf("%d\t%.15e\n", i, y[i]);
-    }
-*/
-    sum = 0.0;
-    y[0] = y[0] / 2.0;
+    realft_dp(y, m, 1);
+
+    double sum = 0.0;
+    y[0] *= 0.5;
     y[1] = 0.0;
-    
-    for (j = 0; j < (nrows-1); j+=2) {
+
+    for (int j = 0; j < n - 1; j += 2) {
         sum += y[j];
-        y[j] = y[j+1];
-        y[j+1] = sum;
-//        printf("%.15E\n", sum);
+        y[j] = y[j + 1];
+        y[j + 1] = sum;
     }
 
-    return;
+    return 0;
 }
 
-
-void realft(double *data, int n, int isign, int nmax) {
-    
-    int i, n2p3, i1, i2, i3, i4;
-    double wr, wi, wpr, wpi, wtemp, theta;
-    double c1, c2, wrs, wis, h1r, h1i, h2r, h2i;
-
-    theta = M_PI / ((double) n);
-    
-    c1 = 0.5;
+void realft_dp(double *data, int n, int isign) {
+    double theta = M_PI / (double)n;
+    double c1 = 0.5;
+    double c2;
 
     if (isign == 1) {
         c2 = -0.5;
-
-        four1(data, n, +1, nmax); 
-
-/*
-        for (i=0; i<n; i++){
-            printf("%d\t%.15e\n", i, data[i]);
-        }
-*/
-
-
+        four1_dp(data, n, +1);
     } else {
         c2 = 0.5;
         theta = -theta;
     }
 
-    wpr = -2.0 * pow(sin(theta/2.0), 2.0);
-    wpi = sin(theta);
-    wr = 1.0 + wpr;
-    wi = wpi;
-    n2p3 = 2*n + 3;
+    double s = sin(0.5 * theta);
+    double wpr = -2.0 * s * s;
+    double wpi = sin(theta);
+    double wr = 1.0 + wpr;
+    double wi = wpi;
+    int n2p3 = 2 * n + 3;
 
-    for (i = 2; i <= n / 2; i++) {
-        i1 = 2*i - 1;
-        i2 = i1 + 1;
-        i3 = n2p3 - i2;
-        i4 = i3 + 1;
-        wrs = ((float) wr);
-        wis = ((float) wi);
-        h1r = c1 * (data[i1-1] + data[i3-1]);
-        h1i = c1 * (data[i2-1] - data[i4-1]);
-        h2r = -c2 * (data[i2-1] + data[i4-1]);
-        h2i = c2 * (data[i1-1] - data[i3-1]);
-        data[i1-1] = h1r + wrs * h2r - wis * h2i;
-        data[i2-1] = h1i + wrs * h2i + wis * h2r;
-        data[i3-1] = h1r - wrs * h2r + wis * h2i;
-        data[i4-1] = -h1i + wrs * h2i + wis * h2r;
-        wtemp = wr;
+    for (int i = 2; i <= n / 2; i++) {
+        int i1 = 2 * i - 1;
+        int i2 = i1 + 1;
+        int i3 = n2p3 - i2;
+        int i4 = i3 + 1;
+
+        double h1r = c1 * (data[i1 - 1] + data[i3 - 1]);
+        double h1i = c1 * (data[i2 - 1] - data[i4 - 1]);
+        double h2r = -c2 * (data[i2 - 1] + data[i4 - 1]);
+        double h2i = c2 * (data[i1 - 1] - data[i3 - 1]);
+
+        data[i1 - 1] = h1r + wr * h2r - wi * h2i;
+        data[i2 - 1] = h1i + wr * h2i + wi * h2r;
+        data[i3 - 1] = h1r - wr * h2r + wi * h2i;
+        data[i4 - 1] = -h1i + wr * h2i + wi * h2r;
+
+        double wtemp = wr;
         wr = wr * wpr - wi * wpi + wr;
         wi = wi * wpr + wtemp * wpi + wi;
     }
 
     if (isign == 1) {
-        h1r = data[0];
+        double h1r = data[0];
         data[0] = h1r + data[1];
         data[1] = h1r - data[1];
     } else {
-        h1r = data[0];
+        double h1r = data[0];
         data[0] = c1 * (h1r + data[1]);
         data[1] = c1 * (h1r - data[1]);
-        four1(data, n, -1, nmax);
+        four1_dp(data, n, -1);
     }
 }
 
+void four1_dp(double *data, int nn, int isign) {
+    int n = 2 * nn;
+    int j = 1;
 
-void four1(double *data, int nn, int isign, int nmax) {
-
-    int i, j, istep;
-    int m, n, mmax;
-    double wr, wi, wpr, wpi, wtemp, theta;
-    float tempr, tempi;
-/*
-    for (i=0; i<nn; i++){
-        printf("A %d\t%.15e\n", i, data[i]);
-    }
-*/
-
-    n = 2 * nn;
-    j = 1;
-
-    for (i = 1; i <= n; i += 2) {
-
+    for (int i = 1; i <= n; i += 2) {
         if (j > i) {
-            tempr = data[j-1];
-            tempi = data[j];
-            data[j-1] = data[i-1];
+            double tempr = data[j - 1];
+            double tempi = data[j];
+            data[j - 1] = data[i - 1];
             data[j] = data[i];
-            data[i-1] = tempr;
+            data[i - 1] = tempr;
             data[i] = tempi;
         }
 
-        m = n / 2;
-
-        while ((m >= 2) && (j > m)) {
+        int m = n / 2;
+        while (m >= 2 && j > m) {
             j -= m;
             m /= 2;
         }
-
         j += m;
     }
 
-/*    for (i=0; i<nn; i++){
-        printf("A %d\t%.15e\n", i, data[i]);
-    }
-*/
-    mmax = 2;
-
+    int mmax = 2;
     while (n > mmax) {
+        int istep = 2 * mmax;
+        double theta = (2.0 * M_PI) / (double)(isign * mmax);
+        double s = sin(0.5 * theta);
+        double wpr = -2.0 * s * s;
+        double wpi = sin(theta);
+        double wr = 1.0;
+        double wi = 0.0;
 
-        istep = 2 * mmax;
-        theta = 2.0 * M_PI / (isign*mmax);
-        wpr = - 2.0 * pow(sin(theta / 2.0), 2.0);
-        wpi = sin(theta);
-        wr = 1.0;
-        wi = 0.0;
-
-        for (m = 1; m <= mmax; m += 2) {
-            for (i = m; i <= n; i += istep) {
+        for (int m = 1; m <= mmax; m += 2) {
+            for (int i = m; i <= n; i += istep) {
                 j = i + mmax;
-                tempr = ((float) wr) * data[j-1] - ((float) wi) * data[j];
-                tempi = ((float) wr) * data[j] + ((float) wi) * data[j-1];
+                double tempr = wr * data[j - 1] - wi * data[j];
+                double tempi = wr * data[j] + wi * data[j - 1];
 
-//                printf("%d %d\t%.15lf\t%.15lf\n", m, i, (float) wr, (float) wi);
-//                printf("%d %d\t%.15lf\t%.15lf\n", m, i, tempr, tempi);
-//                printf("%d %d\t%.15lf\t%.15lf\n", m, i, data[i-1], data[i]);
-
-                data[j-1] = data[i-1] - ((float) tempr);
-                data[j] = data[i] - ((float) tempi);
-                data[i-1] += ((float) tempr);
-                data[i] += ((float) tempi);
-//                printf("%d %d\t%.15lf\t%.15lf\n", m, i, data[i-1], data[i]);
+                data[j - 1] = data[i - 1] - tempr;
+                data[j] = data[i] - tempi;
+                data[i - 1] += tempr;
+                data[i] += tempi;
             }
-            wtemp = wr;
+            double wtemp = wr;
             wr = wr * wpr - wi * wpi + wr;
             wi = wi * wpr + wtemp * wpi + wi;
         }
-
         mmax = istep;
-
-    }
-/*
-    for (i=0; i<nn; i++){
-        printf("A %d\t%.15e\n", i, data[i]);
-    }
-*/
-    return;
-}
-
-/**
- * @brief Computes the Spherical Bessel Function j2(x).
- * j2(x) = (3/x^2 - 1) * sin(x)/x - 3 * cos(x)/x^2
- */
-double spherical_bessel_j2(double x) {
-    if (x < 1e-4) {
-        // Taylor expansion for small x: x^2 / 15
-        return x * x / 15.0;
-    }
-    double x2 = x * x;
-    return (3.0/x2 - 1.0) * sin(x)/x - 3.0 * cos(x)/x2;
-}
-
-/**
- * @brief Computes the Hankel Transform of order 2 using direct integration (Trapezoidal).
- * H2(k) = 4 * PI * Integral[ r^2 * f(r) * j2(kr) dr ]
- */
-void HT2_Direct(double *f, double *fk, double *r, double *k_vec, int nodes) {
-    double dr = r[1] - r[0];
-    for (int i = 0; i < nodes; i++) {
-        double k_val = k_vec[i];
-        double sum = 0.0;
-        
-        for (int j = 0; j < nodes; j++) {
-             double r_val = r[j];
-             double j2 = spherical_bessel_j2(k_val * r_val);
-             sum += r_val * r_val * f[j] * j2;
-        }
-        
-        fk[i] = -4.0 * M_PI * sum * dr; // Factor -4*pi for l=2
-    }
-}
-
-/**
- * @brief Inverse Hankel Transform of order 2.
- * f(r) = -1/(2*PI^2) * Integral[ k^2 * F(k) * j2(kr) dk ]
- */
-void IHT2_Direct(double *fk, double *f, double *r, double *k_vec, int nodes) {
-    double dk = k_vec[1] - k_vec[0];
-    for (int i = 0; i < nodes; i++) {
-        double r_val = r[i];
-        double sum = 0.0;
-        
-        for (int j = 0; j < nodes; j++) {
-             double k_val = k_vec[j];
-             double j2 = spherical_bessel_j2(k_val * r_val);
-             sum += k_val * k_val * fk[j] * j2;
-        }
-        
-        f[i] = -sum * dk / (2.0 * M_PI * M_PI);
     }
 }

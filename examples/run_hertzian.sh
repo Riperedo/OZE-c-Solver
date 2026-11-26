@@ -1,34 +1,38 @@
 #!/bin/bash
-# Script de ejemplo: Potencial Hertziano (n=2.5)
+# Example script: Hertzian Soft-Core Potential (n = 2.5, ID 13)
+
+set -e
+
+cd "$(dirname "$0")/.." || exit 1
+
+if [ ! -f build/facdes_solver ]; then
+    echo "Executable build/facdes_solver not found. Running make..."
+    make
+fi
 
 echo "========================================="
-echo " Ejemplo: Potencial Hertziano (n=2.5)"
+echo " Example: Hertzian Potential (n = 2.5)"
 echo "========================================="
-echo ""
-echo "Ejecutando solver con:"
-echo "  - Cierre: HNC"
-echo "  - Potencial: 13 (Hertzian)"
-echo "  - Fracción de volumen: 0.3"
-echo "  - Temperatura: 1.0"
-echo "  - Nodos de cálculo: 2048"
-echo "  - Nodos de salida: 512"
+echo "Running solver with:"
+echo "  - Closure:         HNC"
+echo "  - Potential ID:    13 (Hertzian)"
+echo "  - Volume fraction: 0.3"
+echo "  - Temperature T*:  1.0"
+echo "  - Radial nodes:    2048"
+echo "  - Fourier nodes:   512"
 echo ""
 
-# Cambiar al directorio build
-cd "$(dirname "$0")/../build" || exit 1
-
-# Ejecutar el solver
-./facdes_solver --closure HNC --potential 13 \
-                --volfactor 0.8 --temp 0.5 \
-                --nodes 2048 --knodes 512
+./build/facdes_solver --closure HNC --potential 13 \
+                      --volfactor 0.3 --temp 1.0 \
+                      --nodes 2048 --knodes 512 \
+                      --save-gamma --output-dir output
 
 echo ""
 echo "========================================="
-echo " Archivos generados:"
+echo " Generated files in output/:"
 echo "========================================="
-ls -lh ../output/*.dat 2>/dev/null || echo "No se generaron archivos .dat"
+ls -lh output/HNC_*.dat 2>/dev/null || echo "No .dat files generated"
 echo ""
-echo "Para visualizar con gnuplot:"
-echo "  gnuplot"
-echo "  gnuplot> plot \"../output/HNC_GdeR.dat\" with lines title \"g(r)\""
-echo "  gnuplot> plot \"../output/HNC_SdeK.dat\" with lines title \"S(k)\""
+echo "To visualize with Gnuplot:"
+echo "  gnuplot -e 'plot \"output/HNC_GdeR.dat\" with lines title \"g(r)\"; pause -1'"
+echo "  gnuplot -e 'plot \"output/HNC_SdeK.dat\" with lines title \"S(k)\"; pause -1'"
