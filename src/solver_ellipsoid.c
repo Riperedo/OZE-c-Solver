@@ -1241,7 +1241,8 @@ int solver_ellipsoid_run(const EllipsoidSolverConfig *cfg) {
         snprintf(path, sizeof(path), "%s/ellipsoid_sk.dat", out_dir);
         FILE *fp = fopen(path, "w");
         if (fp) {
-            fprintf(fp, "# k*z\tS000(k)\tH220(k)\tH440(k)\tC000(k)\tC220(k)\tC440(k)\n");
+            fprintf(fp, "# k*z\tS000(k)\tH220(k)\tH440(k)\tC000(k)\tC220(k)\tC440(k)"
+                        "\tS220(k)\tS440(k)\tS02_0(k)\tS22_0(k)\tS22_1(k)\tS22_2(k)\n");
             for (int ik = 0; ik < nodes; ik++) {
                 double S000 = 1.0 + rho_target * H_k->data[idx000][ik];
                 double H220 = (basis->idx_220 >= 0) ? H_k->data[basis->idx_220][ik] : 0.0;
@@ -1249,8 +1250,24 @@ int solver_ellipsoid_run(const EllipsoidSolverConfig *cfg) {
                 double C000 = C_k->data[idx000][ik];
                 double C220 = (basis->idx_220 >= 0) ? C_k->data[basis->idx_220][ik] : 0.0;
                 double C440 = (basis->idx_440 >= 0) ? C_k->data[basis->idx_440][ik] : 0.0;
-                fprintf(fp, "%.8f\t%.8e\t%.8e\t%.8e\t%.8e\t%.8e\t%.8e\n",
-                        hankel->k[ik], S000, H220, H440, C000, C220, C440);
+                double S220 = 1.0 + (rho_target / sqrt(5.0)) * H220;
+                double S440 = 1.0 + (rho_target / 3.0) * H440;
+                double S02_0 = (basis->m_max >= 2)
+                               ? (rho_target * nonspherical_eval_chi_proj(basis, (const double *const *)H_k->data, ik, 0, 2, 0))
+                               : 0.0;
+                double S22_0 = (basis->m_max >= 2)
+                               ? (1.0 + rho_target * nonspherical_eval_chi_proj(basis, (const double *const *)H_k->data, ik, 2, 2, 0))
+                               : 1.0;
+                double S22_1 = (basis->m_max >= 2)
+                               ? (1.0 - rho_target * nonspherical_eval_chi_proj(basis, (const double *const *)H_k->data, ik, 2, 2, 1))
+                               : 1.0;
+                double S22_2 = (basis->m_max >= 2)
+                               ? (1.0 + rho_target * nonspherical_eval_chi_proj(basis, (const double *const *)H_k->data, ik, 2, 2, 2))
+                               : 1.0;
+                fprintf(fp, "%.8f\t%.8e\t%.8e\t%.8e\t%.8e\t%.8e\t%.8e"
+                            "\t%.8e\t%.8e\t%.8e\t%.8e\t%.8e\t%.8e\n",
+                        hankel->k[ik], S000, H220, H440, C000, C220, C440,
+                        S220, S440, S02_0, S22_0, S22_1, S22_2);
             }
             fclose(fp);
         }

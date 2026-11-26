@@ -349,6 +349,10 @@ def test_hard_ellipsoids_talbot1990(tmpdir):
     assert abs(inv_chi_hs - 25.0) / 25.0 < 1e-2, f"Ellipsoid HS limit 1/S(0) mismatch: {inv_chi_hs} vs 25.0"
     assert abs(zv_hs - 6.333333) / 6.333333 < 1e-2, f"Ellipsoid HS limit Z_v mismatch: {zv_hs} vs 6.3333"
     assert abs(d2_hs - 1.0) < 1e-10, f"Ellipsoid HS limit D2 must be 1.0 (got {d2_hs})"
+    sk_hs = np.loadtxt(os.path.join(out_hs, "ellipsoid_sk.dat"))
+    assert sk_hs.shape[1] == 13, f"Expected 13 columns in ellipsoid_sk.dat, got {sk_hs.shape[1]}"
+    assert np.max(np.abs(sk_hs[:, 7] - 1.0)) < 1e-10, "HS limit S220(k) must be identically 1"
+    assert np.max(np.abs(sk_hs[:, 9])) < 1e-10, "HS limit S02_0(k) must be identically 0"
     print(f"      HS limit (a/b=1, eta=0.40 PY): 1/S(0)={inv_chi_hs:.4f} (exact 25.00), Z_v={zv_hs:.4f} (exact 6.333)")
 
     # 2. Prolate hard ellipsoids (a/b = 3.0, rho/rho_cp = 0.5, PY & HNC, Talbot et al. 1990 Fig. 2)
@@ -373,7 +377,13 @@ def test_hard_ellipsoids_talbot1990(tmpdir):
         m = (r >= 1.0) & (r <= 4.0)
         g222_ext = g[m, 5].min() if cl == "PY" else g[m, 5].max()
         assert g222_lo < g222_ext < g222_hi, f"Prolate a/b=3 {cl} g222 extremum out of range: {g222_ext}"
-        print(f"      Prolate a/b=3, rho/rho_cp=0.5 ({cl}): D2={d2:.4f}, Z_v={float(th['Z_virial']):.3f}, g222_ext={g222_ext:+.4f}")
+        sk = np.loadtxt(os.path.join(out_p3, "ellipsoid_sk.dat"))
+        sum_rule_err = np.max(np.abs(0.2 * (sk[:, 10] + 2.0 * sk[:, 11] + 2.0 * sk[:, 12]) - sk[:, 7]))
+        assert sum_rule_err < 1e-6, f"Ellipsoid chi-sum rule violation: {sum_rule_err}"
+        assert np.min(sk[:, 1]) > 0.0 and np.min(sk[:, 10]) > 0.0 and np.min(sk[:, 11]) > 0.0 and np.min(sk[:, 12]) > 0.0, \
+            f"Non-positive structure factor detected in {cl}"
+        print(f"      Prolate a/b=3, rho/rho_cp=0.5 ({cl}): D2={d2:.4f}, Z_v={float(th['Z_virial']):.3f}, "
+              f"g222_ext={g222_ext:+.4f}, S220(k0)={sk[0, 7]:.3f}, sum_rule_err={sum_rule_err:.2e}")
 
     # 3. Oblate hard ellipsoids (a/b = 1/3, rho/rho_cp = 0.5, HNC, Talbot et al. 1990 Fig. 4)
     out_ob3 = os.path.join(tmpdir, "ell_ob3_hnc")

@@ -117,7 +117,7 @@ All results are written into the directory specified by `--output-dir` (default:
 - **Hard Ellipsoids of Revolution (Potential 17)**:
   - `<out>/ellipsoid_g_mnx.dat`: Eight intermolecular spherical-harmonic projections `r/z g000 g200 g220 g221 g222 g400 g420 g440`.
   - `<out>/ellipsoid_g_mnl.dat`: All symmetry-unique rotational invariants $g^{mnl}(r)$.
-  - `<out>/ellipsoid_sk.dat`: Reciprocal-space structure factors (`k S000 rho*H220 ...`).
+  - `<out>/ellipsoid_sk.dat`: Reciprocal-space structure factors & direct correlations (`k*z S000 H220 H440 C000 C220 C440 S220 S440 S02_0 S22_0 S22_1 S22_2`).
   - `<out>/ellipsoid_thermo.dat`: Compressibility $1/S^{000}(0)$, contact-virial $Z_v$, $B_2/V_e$, nematic stability $D_2, g_2$, and $\tilde{C}^{mm0}(0)$ (requires `--thermo`).
   - `<out>/ellipsoid_eta_mnl.dat` & `<out>/ellipsoid_c_mnl.dat`: Indirect and direct correlations for warm-start continuation (requires `--save-gamma`).
 
