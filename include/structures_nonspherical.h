@@ -39,4 +39,22 @@ void free_projection_matrix(ProjectionMatrix *pm);
  */
 void set_projection_label(ProjectionMatrix *pm, int index, const char *label);
 
+// Solver prototypes
+void solver_dipolar(int closureID, double temp, double rho, double dipole_moment, 
+                    int nodes, double rmax, const char *output_dir,
+                    double temp_start, int ramp_steps, const char *init_sk_file);
+
+void solver_mode2_core(int closureID, double temp, double rho, double dipole_moment, 
+                       int nodes, double rmax, const char *output_dir);
+
+// Mode 2 Closure Prototypes
+void closure_MSA_mode2(double **c, double **eta, const double *r, int n_points, double beta_mu2, double sigma);
+void closure_RLHNC_mode2(double **c, double **h, double **eta, const double *r, int n_points, double beta_mu2, double sigma, const double *c_HS, const double *h_HS);
+void closure_QHNC_mode2(double **c, double **h, double **eta, const double *r, int n_points, double beta_mu2, double sigma, const double *c_HS, const double *h_HS);
+void closure_RHNC_mode2(double **c, double **h, double **eta, const double *r, int n_points, 
+                        double beta_mu2, double sigma, 
+                        const double *c_HS, const double *h_HS, 
+                        const double *d_ln_g_HS, const double *d_eta_HS);
+
 #endif /* STRUCTURES_NONSPHERICAL_H */
+

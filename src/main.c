@@ -309,6 +309,7 @@ int main(int argc, char *argv[]) {
     int use_ramp = 0;         // Flag for automatic temperature ramping
     const char *init_sk_file = NULL; // Analytical structure factor input file
     int save_gamma = 0;       // Flag to save indirect correlation function gamma(r)
+    const char *output_dir_str = "output"; // Default output directory
     
     // Parse command-line arguments
     for (int i = 1; i < argc; i++) {
@@ -330,7 +331,12 @@ int main(int argc, char *argv[]) {
             dipole_moment = atof(argv[++i]);
         } else if (strcmp(argv[i], "--rmax") == 0 && i + 1 < argc) {
             rmax_val = atof(argv[++i]);
+        } else if (strcmp(argv[i], "--output-dir") == 0 && i + 1 < argc) {
+            output_dir_str = argv[++i];
+        } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
+            output_dir_str = argv[++i];
         } else if (strcmp(argv[i], "--temp-start") == 0 && i + 1 < argc) {
+
             temp_start = atof(argv[++i]);
         } else if (strcmp(argv[i], "--temp-steps") == 0 && i + 1 < argc) {
             temp_steps = atoi(argv[++i]);
@@ -402,7 +408,7 @@ int main(int argc, char *argv[]) {
         double rho = 6.0 * volumeFactor / M_PI;
 
         // Call the non-spherical dipolar solver with temperature continuation and analytical S(k) init support
-        solver_dipolar(closure_id_int, Temperature, rho, dipole_moment, nodesFacdes2Y, rmax_val, "output", temp_start, temp_steps, init_sk_file);
+        solver_dipolar(closure_id_int, Temperature, rho, dipole_moment, nodesFacdes2Y, rmax_val, output_dir_str, temp_start, temp_steps, init_sk_file);
         return EXIT_SUCCESS;
     }
 
@@ -414,15 +420,17 @@ int main(int argc, char *argv[]) {
         }
 
         int closure_id_int = 0; // Default MSA
-        if (strcmp(closure_str, "LHNC") == 0) closure_id_int = 1;
-        else if (strcmp(closure_str, "QHNC") == 0) closure_id_int = 2;
+        if (strcmp(closure_str, "LHNC") == 0 || strcmp(closure_str, "RLHNC") == 0 || strcmp(closure_str, "1") == 0) closure_id_int = 1;
+        else if (strcmp(closure_str, "QHNC") == 0 || strcmp(closure_str, "2") == 0) closure_id_int = 2;
+        else if (strcmp(closure_str, "RHNC") == 0 || strcmp(closure_str, "3") == 0) closure_id_int = 3;
         else if (strcmp(closure_str, "HNC") == 0) closure_id_int = 1; 
-        else if (strcmp(closure_str, "MSA") == 0) closure_id_int = 0;
+        else if (strcmp(closure_str, "MSA") == 0 || strcmp(closure_str, "0") == 0) closure_id_int = 0;
         
         double rho = 6.0 * volumeFactor / M_PI;
-        solver_mode2_core(closure_id_int, Temperature, rho, dipole_moment, nodesFacdes2Y, rmax_val, "output");
+        solver_mode2_core(closure_id_int, Temperature, rho, dipole_moment, nodesFacdes2Y, rmax_val, output_dir_str);
         return EXIT_SUCCESS;
     }
+
 
     if (strcmp(closure_str, "HNC") != 0 && strcmp(closure_str, "RY") != 0 && strcmp(closure_str, "PY") != 0) {
         fprintf(stderr, "Error: Invalid closure ('%s'). Use 'HNC', 'RY', or 'PY'.\n", closure_str);

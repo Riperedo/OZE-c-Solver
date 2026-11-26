@@ -51,9 +51,15 @@ resultados_barrido/
 # Copyrighted Scanned Figures and Reference Materials
 test/Referencias/
 test/Referencias/**
-test/data_Monte_Carlo_Simulations/**/*.png
 test/**/*.png
+test/**/*.pdf
+test/**/*.md
 
+
+# Virtual Environment
+.venv/
+venv/
+*.venv
 
 # Private Local Development History
 History.md
