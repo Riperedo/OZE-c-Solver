@@ -72,6 +72,8 @@ test/**/*.md
 venv/
 *.venv
 
-# Private local development history (never upload to GitHub)
+# Private local development history & local agent/workflow configs (never upload to GitHub)
 History.md
 Hystory.md
+.agent/
+.github/

@@ -1,6 +1,5 @@
 # OZE_c_solver: Ornstein-Zernike Equation Solver
 
-[![CI](https://github.com/Riperedo/OZE-c-Solver/actions/workflows/ci.yml/badge.svg)](https://github.com/Riperedo/OZE-c-Solver/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Language: C](https://img.shields.io/badge/Language-C99-orange.svg)](https://en.wikipedia.org/wiki/C99)
 
@@ -221,7 +220,6 @@ OZE_c_solver/
 ├── test/                         # Reference analytical & Monte Carlo datasets
 ├── data/                         # Precomputed analytical S(k) warm-start tables
 ├── docs/                         # Theory, user guide & developer documentation
-├── .github/workflows/ci.yml      # GitHub Actions CI workflow (build, tests, ASan/UBSan)
 ├── Makefile                      # Build automation & test/benchmark targets
 ├── LICENSE                       # MIT License
 └── README.md                     # Project overview
